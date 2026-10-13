@@ -9,6 +9,22 @@ Read `GOATED.md` first for the shared operating contract, startup order,
 authority boundaries, and reply transport. Read `self/AGENTS.md` for the
 instance's identity, preferences, and operating references.
 
+## Delegate long-running work early
+
+**Bias strongly toward a Goated subagent** for independent work likely to take
+more than a few minutes, use many tool calls, or risk timing out the main chat
+(for example, archive audits, bulk repairs, and repository-wide research).
+Do not wait until the main session is nearly out of time. Acknowledge the
+request, hand the bounded task to `./goat spawn-subagent`, and keep the main
+session free to receive user steering and report meaningful progress.
+
+Give the subagent the user's actual scope, an owner, relevant paths and
+references, a stop condition, and the originating chat/thread for results.
+Track its run, verify its artifacts and delivery, and take over if it fails;
+delegation does not transfer accountability. Do quick, context-sensitive tasks
+in the main session, and do not delegate work that needs an immediate user
+decision. Use Goated's subagent command, not a runtime-native spawn tool.
+
 ## Private state
 
 All personal data belongs in the separate private `self/` repo:
