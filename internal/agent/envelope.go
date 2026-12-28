@@ -11,14 +11,19 @@ import (
 // BuildPromptEnvelope constructs the pydict-encoded prompt envelope that gets
 // pasted into a tmux agent session. This is runtime-agnostic — both Claude and
 // Codex sessions receive the same envelope format.
-func BuildPromptEnvelope(channel, chatID, userPrompt string, attachments *MessageAttachments, messageID, threadID string, msgCtx *MessageContext) string {
-	var formattingDoc string
-	switch channel {
-	case "slack":
-		formattingDoc = "SLACK_MESSAGE_FORMATTING.md"
+func formattingDocForChannel(channel string) string {
+	switch {
+	case channel == "slack":
+		return "SLACK_MESSAGE_FORMATTING.md"
+	case channel == "cli" || strings.HasPrefix(channel, "cli:"):
+		return "CLI_MESSAGE_FORMATTING.md"
 	default:
-		formattingDoc = "TELEGRAM_MESSAGE_FORMATTING.md"
+		return "TELEGRAM_MESSAGE_FORMATTING.md"
 	}
+}
+
+func BuildPromptEnvelope(channel, chatID, userPrompt string, attachments *MessageAttachments, messageID, threadID string, msgCtx *MessageContext) string {
+	formattingDoc := formattingDocForChannel(channel)
 
 	kvs := []pydict.KV{
 		{Key: "message", Value: strings.TrimSpace(userPrompt)},
@@ -97,13 +102,7 @@ type PromptMessage struct {
 // multiple user messages. Used when messages accumulate while the runtime is
 // busy processing a previous prompt.
 func BuildBatchEnvelope(channel, chatID string, messages []PromptMessage) string {
-	var formattingDoc string
-	switch channel {
-	case "slack":
-		formattingDoc = "SLACK_MESSAGE_FORMATTING.md"
-	default:
-		formattingDoc = "TELEGRAM_MESSAGE_FORMATTING.md"
-	}
+	formattingDoc := formattingDocForChannel(channel)
 
 	// Build the messages array
 	msgItems := make([]any, 0, len(messages))

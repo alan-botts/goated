@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -151,6 +152,9 @@ func (s *Service) HandleMessage(ctx context.Context, msg IncomingMessage, respon
 		}
 	}
 
+	stopActivity := s.publishActivity(ctx, msg.ChatID, responder)
+	defer stopActivity()
+
 	return s.sendWithRetry(ctx, msg, responder)
 }
 
@@ -215,6 +219,9 @@ func (s *Service) HandleBatchMessage(ctx context.Context, msgs []IncomingMessage
 
 	fmt.Fprintf(os.Stderr, "[%s] sending batch of %d messages\n",
 		time.Now().Format(time.RFC3339), len(promptMsgs))
+
+	stopActivity := s.publishActivity(ctx, chatID, responder)
+	defer stopActivity()
 
 	return s.sendBatchWithRetry(ctx, channel, chatID, promptMsgs, responder)
 }
@@ -283,6 +290,46 @@ func (s *Service) sendBatchWithRetry(ctx context.Context, channel, chatID string
 	return responder.SendMessage(ctx, chatID,
 		s.runtimeDisplayName()+" hit an API error and retries didn't help. Try again in a minute, or use /clear if it persists.")
 }
+
+// publishActivity installs an agent.ActivitySink on the session runtime for the
+// duration of one turn, forwarding every progress event to the responder when it
+// supports activity delivery. The returned func uninstalls the sink; it is always
+// safe to call, including when the runtime or responder has no activity support.
+func (s *Service) publishActivity(ctx context.Context, chatID string, responder Responder) func() {
+	source, ok := s.Session.(agent.ActivitySource)
+	if !ok {
+		return func() {}
+	}
+	activityResponder, ok := responder.(ActivityResponder)
+	if !ok {
+		return func() {}
+	}
+	requestID := msglog.RequestIDFromContext(ctx)
+	sink := func(eventChatID string, event json.RawMessage) {
+		target := strings.TrimSpace(eventChatID)
+		if target == "" {
+			target = strings.TrimSpace(chatID)
+		}
+		if target == "" {
+			return
+		}
+		// Activity is best-effort telemetry: never fail a turn because a client
+		// could not be told what the agent was doing.
+		sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), activitySendTimeout)
+		defer cancel()
+		if requestID != "" {
+			sendCtx = msglog.WithRequestID(sendCtx, requestID)
+		}
+		if err := activityResponder.SendActivity(sendCtx, target, event); err != nil {
+			fmt.Fprintf(os.Stderr, "[%s] activity send warning (chat=%s): %v\n",
+				time.Now().Format(time.RFC3339), target, err)
+		}
+	}
+	handle := source.SetActivitySink(sink)
+	return func() { source.ClearActivitySink(handle) }
+}
+
+const activitySendTimeout = 10 * time.Second
 
 // logUserMessage logs a user message if the logger is configured.
 func (s *Service) logUserMessage(requestID string, msg IncomingMessage, status msglog.MessageStatus) {

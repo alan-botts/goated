@@ -43,6 +43,13 @@ type Responder interface {
 	SendMessage(ctx context.Context, chatID, text string) error
 }
 
+// ActivityResponder is implemented by responders that can relay live agent
+// activity (tool calls, model calls, turn progress) to the client. The event is
+// the runtime's raw JSON object so new fields need no daemon protocol change.
+type ActivityResponder interface {
+	SendActivity(ctx context.Context, chatID string, event json.RawMessage) error
+}
+
 type ThreadedResponder interface {
 	SendThreadMessage(ctx context.Context, chatID, threadTS, text string) error
 }

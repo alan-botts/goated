@@ -25,6 +25,18 @@ func Validate(ctx context.Context, rt agent.Runtime, workspaceDir string) error 
 		if _, err := exec.LookPath("pi"); err != nil {
 			return fmt.Errorf("pi binary not found on PATH: %w", err)
 		}
+	case agent.RuntimeAgy:
+		if _, err := exec.LookPath("agy"); err != nil {
+			return fmt.Errorf("agy binary not found on PATH: %w", err)
+		}
+	case agent.RuntimeFireworks:
+		if _, err := exec.LookPath("goated-fw"); err != nil {
+			return fmt.Errorf("goated-fw binary not found on PATH: %w", err)
+		}
+	case agent.RuntimeNo1:
+		if _, err := exec.LookPath("no1"); err != nil {
+			return fmt.Errorf("no1 binary not found on PATH: %w", err)
+		}
 	}
 
 	// Tmux and workspace validation only for interactive (TUI) runtimes

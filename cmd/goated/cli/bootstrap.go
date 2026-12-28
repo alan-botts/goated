@@ -32,9 +32,9 @@ var bootstrapCmd = &cobra.Command{
 
 		// Prompt for common settings
 		tz := prompt(reader, "Default timezone", withDefault(strFromMap(existing, "default_timezone"), "America/Los_Angeles"))
-		runtime := promptOneOf(reader, "Agent runtime (claude/codex/pi/claude_tui/codex_tui)",
+		runtime := promptOneOf(reader, "Agent runtime (claude/codex/pi/agy/claude_tui/codex_tui)",
 			withDefault(strFromMap(existing, "agent_runtime"), "claude_tui"),
-			[]string{"claude", "codex", "pi", "claude_tui", "codex_tui"})
+			[]string{"claude", "codex", "pi", "agy", "claude_tui", "codex_tui"})
 		if runtime == "pi" {
 			// Check if pi provider is already configured in goated.json
 			piConfigured := false
@@ -89,6 +89,9 @@ var bootstrapCmd = &cobra.Command{
 		}
 		if piSection, ok := existing["pi"].(map[string]any); ok {
 			configMap["pi"] = piSection
+		}
+		if agySection, ok := existing["agy"].(map[string]any); ok {
+			configMap["agy"] = agySection
 		}
 
 		// Write goated.json

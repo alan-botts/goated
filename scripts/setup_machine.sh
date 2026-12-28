@@ -161,6 +161,7 @@ doctor() {
   print_tool claude optional || true
   print_tool codex optional || true
   print_tool pi optional || true
+  print_tool agy optional || true
 
   if [[ "$CONFIGURED_RUNTIME" == "claude" ]] && ! have claude; then
     echo
@@ -175,6 +176,11 @@ doctor() {
   if [[ "$CONFIGURED_RUNTIME" == "pi" ]] && ! have pi; then
     echo
     echo "Configured runtime requires Pi, but 'pi' is not on PATH."
+    failures=1
+  fi
+  if [[ "$CONFIGURED_RUNTIME" == "agy" ]] && ! have agy; then
+    echo
+    echo "Configured runtime requires Antigravity CLI, but 'agy' is not on PATH."
     failures=1
   fi
 
@@ -202,6 +208,9 @@ doctor() {
   fi
   if ! have pi; then
     echo "- Install and authenticate Pi if you want GOAT_AGENT_RUNTIME=pi"
+  fi
+  if ! have agy; then
+    echo "- Install and authenticate Antigravity CLI if you want GOAT_AGENT_RUNTIME=agy"
   fi
 
   if [[ "$failures" -ne 0 ]]; then

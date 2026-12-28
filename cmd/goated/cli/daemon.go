@@ -271,6 +271,29 @@ var daemonRunCmd = &cobra.Command{
 				return conn.Run(ctx, svc)
 			}
 
+		case "cli":
+			conn, err := newCLIGatewayConnector(cfg)
+			if err != nil {
+				return fmt.Errorf("init cli gateway: %w", err)
+			}
+			responder = conn
+
+			runner := &cronpkg.Runner{
+				Store:        store,
+				WorkspaceDir: cfg.WorkspaceDir,
+				LogDir:       cfg.LogDir,
+				Notifier:     cronNoticeNotifier{responder: conn, session: runtime.Session(), channel: cfg.Gateway},
+				Headless:     runtime.Headless(),
+			}
+			cronRunner = runner
+			go func() { defer close(cronDone); runCronTicker(ctx, runner) }()
+
+			runGateway = func() error {
+				fmt.Fprintf(os.Stderr, "[%s] goated daemon running (pid=%d, gateway=cli)\n",
+					time.Now().Format(time.RFC3339), os.Getpid())
+				return conn.Run(ctx, svc)
+			}
+
 		default: // "telegram"
 			if cfg.TelegramBotToken == "" {
 				return fmt.Errorf("GOAT_TELEGRAM_BOT_TOKEN is required")
@@ -693,6 +716,12 @@ func runtimeSessionIDPath(logDir, runtimeName string) string {
 		return filepath.Join(logDir, "claude_session", "session_id")
 	case agent.RuntimeCodex:
 		return filepath.Join(logDir, "codex_session", "thread_id")
+	case agent.RuntimeAgy:
+		return filepath.Join(logDir, "agy_session", "conversation_id")
+	case agent.RuntimeFireworks:
+		return filepath.Join(logDir, "fireworks_session", "session_id")
+	case agent.RuntimeNo1:
+		return filepath.Join(logDir, "no1_session", "thread")
 	default:
 		return ""
 	}

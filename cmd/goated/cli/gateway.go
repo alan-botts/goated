@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"goated/internal/app"
+	"goated/internal/cligateway"
 	"goated/internal/db"
 	"goated/internal/gateway"
 	runtimepkg "goated/internal/runtime"
@@ -151,8 +152,67 @@ var gatewaySlackCmd = &cobra.Command{
 	},
 }
 
+var gatewayCLICmd = &cobra.Command{
+	Use:   "cli",
+	Short: "Run a CLI runtime gateway connector",
+	RunE: func(cmd *cobra.Command, args []string) error {
+		cfg := app.LoadConfig()
+
+		database, err := db.Open(cfg.DBPath)
+		if err != nil {
+			return err
+		}
+		defer database.Close()
+
+		runtime, err := runtimepkg.New(cfg)
+		if err != nil {
+			return err
+		}
+		startupCtx, startupCancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer startupCancel()
+		if err := runtimepkg.Validate(startupCtx, runtime, cfg.WorkspaceDir); err != nil {
+			return err
+		}
+
+		svc := &gateway.Service{
+			Session:         runtime.Session(),
+			Store:           database,
+			DefaultTimezone: cfg.DefaultTimezone,
+			AdminChatID:     cfg.AdminChatID,
+			Memory:          memoryEngine(cfg),
+			WorkspaceDir:    cfg.WorkspaceDir,
+		}
+
+		conn, err := newCLIGatewayConnector(cfg)
+		if err != nil {
+			return err
+		}
+
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+
+		fmt.Fprintf(os.Stderr, "Starting CLI runtime gateway (%s)\n", cfg.CLIGatewayName)
+		return conn.Run(ctx, svc)
+	},
+}
+
+func newCLIGatewayConnector(cfg app.Config) (*cligateway.Connector, error) {
+	return cligateway.NewConnector(cligateway.Config{
+		Command:      cfg.CLIGatewayCommand,
+		Args:         cfg.CLIGatewayArgs,
+		Env:          cfg.CLIGatewayEnv,
+		Name:         cfg.CLIGatewayName,
+		WorkspaceDir: cfg.WorkspaceDir,
+		LogDir:       cfg.LogDir,
+		AdminChatID:  cfg.AdminChatID,
+		SendTimeout:  time.Duration(cfg.CLIGatewaySendTimeoutSec) * time.Second,
+		RestartDelay: time.Duration(cfg.CLIGatewayRestartDelaySec) * time.Second,
+	})
+}
+
 func init() {
 	gatewayCmd.AddCommand(gatewayTelegramCmd)
 	gatewayCmd.AddCommand(gatewaySlackCmd)
+	gatewayCmd.AddCommand(gatewayCLICmd)
 	rootCmd.AddCommand(gatewayCmd)
 }

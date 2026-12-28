@@ -96,6 +96,26 @@ var startCmd = &cobra.Command{
 				return conn.Run(ctx, svc)
 			}
 
+		case "cli":
+			conn, err := newCLIGatewayConnector(cfg)
+			if err != nil {
+				return err
+			}
+
+			runner := &cronpkg.Runner{
+				Store:        store,
+				WorkspaceDir: cfg.WorkspaceDir,
+				LogDir:       cfg.LogDir,
+				Notifier:     conn,
+				Headless:     runtime.Headless(),
+			}
+			go runCronTicker(ctx, runner)
+
+			runGateway = func() error {
+				fmt.Fprintln(os.Stderr, "Starting goated (gateway=cli, cron=1m ticker)")
+				return conn.Run(ctx, svc)
+			}
+
 		default: // "telegram"
 			if cfg.TelegramBotToken == "" {
 				return fmt.Errorf("GOAT_TELEGRAM_BOT_TOKEN is required")

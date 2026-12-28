@@ -75,10 +75,23 @@ type Config struct {
 	SlackAttachmentMaxBytes         int64
 	SlackAttachmentMaxTotalBytes    int64
 	SlackAttachmentMaxParallel      int
+	CLIGatewayCommand               []string
+	CLIGatewayArgs                  []string
+	CLIGatewayEnv                   map[string]string
+	CLIGatewayName                  string
+	CLIGatewaySendTimeoutSec        int
+	CLIGatewayRestartDelaySec       int
 	DefaultTimezone                 string
 	AdminChatID                     string
 	PiProvider                      string // pi --provider value, e.g. "fireworks"
 	PiModel                         string // pi --model value, e.g. "accounts/fireworks/models/kimi-k2p5"
+	AgyModel                        string // agy --model value (empty means agy default)
+	AgyEffort                       string // agy --effort value (e.g. "low", "medium", "high")
+	FireworksBinary                 string // goated-fw binary path (defaults to "goated-fw")
+	FireworksConfigPath             string // optional --config path for goated-fw
+	No1Binary                       string // no1 binary path (defaults to "no1")
+	No1ConfigPath                   string // optional --config path for no1
+	No1Thread                       string // no1 thread/project slug to run turns on (defaults to "main")
 	LogRetentionDays                int
 	LogRetentionMaxFiles            int
 	LogRetentionCompress            bool
@@ -147,8 +160,20 @@ func LoadConfig() Config {
 	v.SetDefault("slack.attachment_max_bytes", int64(25*1024*1024))
 	v.SetDefault("slack.attachment_max_total_bytes", int64(251*1024*1024))
 	v.SetDefault("slack.attachment_max_parallel", 3)
+	v.SetDefault("cli_gateway.command", []string{})
+	v.SetDefault("cli_gateway.args", []string{})
+	v.SetDefault("cli_gateway.name", "")
+	v.SetDefault("cli_gateway.send_timeout_seconds", 30)
+	v.SetDefault("cli_gateway.restart_delay_seconds", 3)
 	v.SetDefault("pi.provider", "")
 	v.SetDefault("pi.model", "")
+	v.SetDefault("agy.model", "")
+	v.SetDefault("agy.effort", "")
+	v.SetDefault("fireworks.binary", "")
+	v.SetDefault("fireworks.config_path", "")
+	v.SetDefault("no1.binary", "")
+	v.SetDefault("no1.config_path", "")
+	v.SetDefault("no1.thread", "")
 	v.SetDefault("log_retention_days", 7)
 	v.SetDefault("log_retention_max_files", 1000)
 	v.SetDefault("log_retention_compress", false)
@@ -174,8 +199,18 @@ func LoadConfig() Config {
 	v.BindEnv("slack.attachment_max_bytes", "GOAT_SLACK_ATTACHMENT_MAX_BYTES")
 	v.BindEnv("slack.attachment_max_total_bytes", "GOAT_SLACK_ATTACHMENT_MAX_TOTAL_BYTES")
 	v.BindEnv("slack.attachment_max_parallel", "GOAT_SLACK_ATTACHMENT_MAX_PARALLEL")
+	v.BindEnv("cli_gateway.name", "GOAT_CLI_GATEWAY_NAME")
+	v.BindEnv("cli_gateway.send_timeout_seconds", "GOAT_CLI_GATEWAY_SEND_TIMEOUT_SECONDS")
+	v.BindEnv("cli_gateway.restart_delay_seconds", "GOAT_CLI_GATEWAY_RESTART_DELAY_SECONDS")
 	v.BindEnv("pi.provider", "GOAT_PI_PROVIDER")
 	v.BindEnv("pi.model", "GOAT_PI_MODEL")
+	v.BindEnv("agy.model", "GOAT_AGY_MODEL")
+	v.BindEnv("agy.effort", "GOAT_AGY_EFFORT")
+	v.BindEnv("fireworks.binary", "GOAT_FIREWORKS_BINARY")
+	v.BindEnv("fireworks.config_path", "GOAT_FIREWORKS_CONFIG_PATH")
+	v.BindEnv("no1.binary", "GOAT_NO1_BINARY")
+	v.BindEnv("no1.config_path", "GOAT_NO1_CONFIG_PATH")
+	v.BindEnv("no1.thread", "GOAT_NO1_THREAD")
 	v.BindEnv("log_retention_days", "GOAT_LOG_RETENTION_DAYS")
 	v.BindEnv("log_retention_max_files", "GOAT_LOG_RETENTION_MAX_FILES")
 	v.BindEnv("log_retention_compress", "GOAT_LOG_RETENTION_COMPRESS")
@@ -275,6 +310,14 @@ func LoadConfig() Config {
 			fmt.Fprintf(os.Stderr, "WARNING: memory.hooks config: %v\n", err)
 		}
 	}
+	cliGatewayCmd := v.GetStringSlice("cli_gateway.command")
+	if len(cliGatewayCmd) == 0 {
+		if envCmd := strings.TrimSpace(os.Getenv("GOAT_CLI_GATEWAY_COMMAND")); envCmd != "" {
+			cliGatewayCmd = strings.Fields(envCmd)
+		}
+	}
+	cliGatewayEnv := v.GetStringMapString("cli_gateway.env")
+
 	return Config{
 		WorkspaceDir:                    workspace,
 		MemorySearchCommand:             v.GetStringSlice("memory.search_command"),
@@ -302,10 +345,23 @@ func LoadConfig() Config {
 		SlackAttachmentMaxBytes:         v.GetInt64("slack.attachment_max_bytes"),
 		SlackAttachmentMaxTotalBytes:    v.GetInt64("slack.attachment_max_total_bytes"),
 		SlackAttachmentMaxParallel:      v.GetInt("slack.attachment_max_parallel"),
+		CLIGatewayCommand:               cliGatewayCmd,
+		CLIGatewayArgs:                  v.GetStringSlice("cli_gateway.args"),
+		CLIGatewayEnv:                   cliGatewayEnv,
+		CLIGatewayName:                  v.GetString("cli_gateway.name"),
+		CLIGatewaySendTimeoutSec:        v.GetInt("cli_gateway.send_timeout_seconds"),
+		CLIGatewayRestartDelaySec:       v.GetInt("cli_gateway.restart_delay_seconds"),
 		DefaultTimezone:                 v.GetString("default_timezone"),
 		AdminChatID:                     loadCred(credsDir, "GOAT_ADMIN_CHAT_ID"),
 		PiProvider:                      v.GetString("pi.provider"),
 		PiModel:                         v.GetString("pi.model"),
+		AgyModel:                        v.GetString("agy.model"),
+		AgyEffort:                       v.GetString("agy.effort"),
+		FireworksBinary:                 v.GetString("fireworks.binary"),
+		FireworksConfigPath:             v.GetString("fireworks.config_path"),
+		No1Binary:                       v.GetString("no1.binary"),
+		No1ConfigPath:                   v.GetString("no1.config_path"),
+		No1Thread:                       v.GetString("no1.thread"),
 		LogRetentionDays:                v.GetInt("log_retention_days"),
 		LogRetentionMaxFiles:            v.GetInt("log_retention_max_files"),
 		LogRetentionCompress:            v.GetBool("log_retention_compress"),

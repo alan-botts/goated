@@ -13,6 +13,9 @@ const (
 	RuntimeClaude    RuntimeProvider = "claude"
 	RuntimeCodex     RuntimeProvider = "codex"
 	RuntimePi        RuntimeProvider = "pi"
+	RuntimeAgy       RuntimeProvider = "agy"
+	RuntimeFireworks RuntimeProvider = "fireworks"
+	RuntimeNo1       RuntimeProvider = "no1"
 	RuntimeClaudeTUI RuntimeProvider = "claude_tui"
 	RuntimeCodexTUI  RuntimeProvider = "codex_tui"
 )

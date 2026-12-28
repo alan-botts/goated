@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -102,7 +104,7 @@ func checkConfigFile() checkResult {
 
 func checkRuntimeValue(runtime string) checkResult {
 	switch agent.RuntimeProvider(runtime) {
-	case "", agent.RuntimeClaude, agent.RuntimeCodex, agent.RuntimePi, agent.RuntimeClaudeTUI, agent.RuntimeCodexTUI:
+	case "", agent.RuntimeClaude, agent.RuntimeCodex, agent.RuntimePi, agent.RuntimeAgy, agent.RuntimeFireworks, agent.RuntimeNo1, agent.RuntimeClaudeTUI, agent.RuntimeCodexTUI:
 		display := runtime
 		if display == "" {
 			display = "(empty, defaults to claude)"
@@ -117,7 +119,7 @@ func checkRuntimeValue(runtime string) checkResult {
 			Name:    "agent_runtime",
 			OK:      false,
 			Detail:  fmt.Sprintf("unknown value %q", runtime),
-			FixHint: "Valid values: claude, codex, pi, claude_tui, codex_tui. Update goated.json or run: ./goated bootstrap",
+			FixHint: "Valid values: claude, codex, pi, agy, fireworks, no1, claude_tui, codex_tui. Update goated.json or run: ./goated bootstrap",
 		}
 	}
 }
@@ -131,6 +133,12 @@ func checkRuntimeBinary(runtime string) checkResult {
 		binary = "codex"
 	case agent.RuntimePi:
 		binary = "pi"
+	case agent.RuntimeAgy:
+		binary = "agy"
+	case agent.RuntimeFireworks:
+		binary = "goated-fw"
+	case agent.RuntimeNo1:
+		binary = "no1"
 	default:
 		return checkResult{
 			Name:   "runtime binary",
@@ -146,6 +154,8 @@ func checkRuntimeBinary(runtime string) checkResult {
 			hint = "Install Claude Code: npm install -g @anthropic-ai/claude-code"
 		} else if binary == "pi" {
 			hint = "Install Pi and ensure 'pi' is on your PATH"
+		} else if binary == "agy" {
+			hint = "Install Antigravity CLI: curl -fsSL https://antigravity.google/cli/install.sh | bash"
 		}
 		return checkResult{
 			Name:    fmt.Sprintf("%s binary", binary),
@@ -282,6 +292,48 @@ func checkGateway(cfg app.Config) checkResult {
 			}
 		}
 		return checkResult{Name: "gateway (slack)", OK: true, Detail: "configured"}
+
+	case "cli":
+		if len(cfg.CLIGatewayCommand) == 0 || strings.TrimSpace(cfg.CLIGatewayCommand[0]) == "" {
+			return checkResult{
+				Name:    "gateway (cli)",
+				OK:      false,
+				Detail:  "cli_gateway.command is not configured",
+				FixHint: "Set gateway=\"cli\" and cli_gateway.command in goated.json",
+			}
+		}
+		if _, err := exec.LookPath(cfg.CLIGatewayCommand[0]); err != nil {
+			return checkResult{
+				Name:    "gateway (cli)",
+				OK:      false,
+				Detail:  fmt.Sprintf("command %q not found: %v", cfg.CLIGatewayCommand[0], err),
+				FixHint: "Install the CLI runtime executable and verify cli_gateway.command in goated.json",
+			}
+		}
+		conn, err := newCLIGatewayConnector(cfg)
+		if err != nil {
+			return checkResult{
+				Name:   "gateway (cli)",
+				OK:     false,
+				Detail: err.Error(),
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		info, err := conn.Info(ctx)
+		if err != nil {
+			return checkResult{
+				Name:    "gateway (cli)",
+				OK:      false,
+				Detail:  fmt.Sprintf("info probe failed: %v", err),
+				FixHint: "Ensure `<cli> info` exits 0 and prints valid protocol v1 JSON",
+			}
+		}
+		return checkResult{
+			Name:   "gateway (cli)",
+			OK:     true,
+			Detail: fmt.Sprintf("%s v%s (protocol v%d)", info.Name, info.Version, info.ProtocolVersion),
+		}
 
 	default: // telegram
 		if cfg.TelegramBotToken == "" {
